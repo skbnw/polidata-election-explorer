@@ -1,0 +1,311 @@
+:root {
+  --ink: #111418;
+  --muted: #65707c;
+  --line: #d9dee4;
+  --soft: #f4f6f8;
+  --paper: #ffffff;
+  --accent: #175cd3;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Inter, "Helvetica Neue", "Yu Gothic", "Hiragino Kaku Gothic ProN", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.masthead {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 max(24px, calc((100vw - 1200px) / 2));
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-size: 14px; font-weight: 700; }
+.brand-mark { display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); color: white; font-size: 13px; }
+.masthead-right { display: flex; align-items: center; gap: 16px; }
+.updated-at { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.github-link { color: var(--muted); font-size: 13px; text-decoration: none; }
+.github-link:hover { color: var(--ink); }
+
+main { max-width: 1200px; margin: auto; padding: 0 24px; }
+.section-number { margin: 0; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .14em; }
+
+.explorer { padding: 28px 0 72px; }
+.toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.section-heading h2, .about h2 { margin: 0; font-size: 22px; letter-spacing: -.03em; }
+.status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: #e5a000; }
+.status.ready .pulse { background: #1b9b62; }
+.status.error .pulse { background: #d92d20; }
+
+.tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--soft);
+  overflow-x: auto;
+}
+.chamber-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.chamber {
+  height: 40px;
+  padding: 0 18px;
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chamber.is-active {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.chamber-panel[hidden] { display: none; }
+.under-construction {
+  margin-top: 8px;
+  padding: 36px 28px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, #f7f9fb 0%, #ffffff 70%);
+}
+.under-construction h2 {
+  margin: 8px 0 12px;
+  font-size: 28px;
+  letter-spacing: -.03em;
+}
+.under-construction p {
+  margin: 0 0 12px;
+  max-width: 42em;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.under-construction-meta { font-size: 12px !important; }
+.under-construction-meta a { color: var(--accent); }
+.tab {
+  height: 46px;
+  padding: 0 22px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:last-child { border-right: 0; }
+.tab:hover { color: var(--ink); background: #eef2f6; }
+.tab.is-active {
+  color: white;
+  background: var(--ink);
+  box-shadow: none;
+}
+.tab.is-active:hover {
+  color: white;
+  background: #2b3036;
+}
+.tab:disabled { opacity: .45; cursor: wait; }
+.tab-note {
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.tab-note:empty { display: none; }
+
+.filters {
+  display: grid;
+  grid-template-columns: 150px 160px 120px 110px minmax(200px, 1fr) 110px;
+  gap: 12px;
+  align-items: end;
+  padding: 20px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.filters[data-tab="smd"] {
+  grid-template-columns: 140px 130px 110px 90px 100px 150px minmax(140px, 1fr) 100px;
+}
+.filters[data-tab="muni"] {
+  grid-template-columns: 140px 120px 120px 100px 170px minmax(140px, 1fr) 100px;
+}
+.filters[data-tab="pr"] {
+  grid-template-columns: 120px 110px 130px 140px 160px 110px;
+}
+.filters[data-tab="prlist"] {
+  grid-template-columns: 130px 130px 110px 160px minmax(180px, 1fr) 110px;
+}
+.filters[data-tab="turnout"] {
+  grid-template-columns: 130px 130px 110px 150px 150px 110px;
+}
+.filters[data-tab="judicial"] {
+  grid-template-columns: 150px 160px 160px minmax(200px, 1fr) 110px;
+}
+label[data-show] { display: none; }
+.filters[data-tab="smd"] label[data-show~="smd"],
+.filters[data-tab="muni"] label[data-show~="muni"],
+.filters[data-tab="pr"] label[data-show~="pr"],
+.filters[data-tab="prlist"] label[data-show~="prlist"],
+.filters[data-tab="turnout"] label[data-show~="turnout"],
+.filters[data-tab="judicial"] label[data-show~="judicial"] { display: grid; }
+#data-source-label[hidden],
+#elected-label[hidden] { display: none !important; }
+.filters[data-tab="pr"][data-geolevel="national"] #prefecture-label,
+.filters[data-tab="pr"][data-geolevel="national"] #pr-block-label,
+.filters[data-tab="pr"][data-geolevel="block"] #prefecture-label,
+.filters[data-tab="pr"][data-geolevel="list"] #pr-block-label { display: none; }
+.filters[data-tab="pr"] label.search-label { display: none; }
+.filters[data-tab="pr"][data-geolevel="list"] label.search-label { display: grid; }
+.filters[data-tab="prlist"][data-chamber="sangiin"] #pr-block-label { display: none; }
+
+label { display: grid; gap: 7px; color: #344054; font-size: 11px; font-weight: 700; }
+select, input, button { font: inherit; }
+select, input { width: 100%; height: 42px; padding: 0 11px; background: white; color: var(--ink); border: 1px solid #cbd2d9; border-radius: 2px; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+#election {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo UI", sans-serif;
+}
+.search-wrap { position: relative; }
+.search-wrap input { padding-left: 11px; }
+select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { height: 42px; padding: 0 16px; background: var(--ink); color: white; border: 0; border-radius: 2px; font-weight: 700; cursor: pointer; }
+button:hover { background: #2b3036; }
+button:disabled { opacity: .45; cursor: wait; }
+
+.summary-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 2px 0;
+  color: #98a2b3;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.summary-meta select {
+  min-width: 52px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid #e4e7ec;
+  background: transparent;
+  color: #98a2b3;
+  font: inherit;
+  font-size: 11px;
+}
+
+.table-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 32px; }
+.table-bar p { color: var(--muted); font-size: 12px; }
+.text-button { width: auto; height: auto; padding: 6px 0; background: transparent; color: var(--accent); font-size: 12px; }
+.text-button:hover { background: transparent; color: #0f49aa; }
+.table-shell { overflow: auto; border: 1px solid var(--line); max-height: min(70vh, 720px); }
+table { width: 100%; border-collapse: collapse; background: white; font-size: 12px; white-space: nowrap; }
+th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e8ebef; }
+th { position: sticky; top: 0; background: var(--soft); color: #475467; font-size: 10px; letter-spacing: .04em; z-index: 1; }
+tbody tr.row-band-alt { background: #f1f4f7; }
+tbody tr:hover,
+tbody tr.row-band-alt:hover { background: #e8eef4; }
+tbody tr:last-child td { border-bottom: 0; }
+.numeric { text-align: right; }
+td.numeric { font-variant-numeric: tabular-nums; font-weight: 700; }
+.empty { padding: 48px; color: var(--muted); text-align: center; }
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: var(--soft);
+}
+.pager[hidden] { display: none; }
+.pager-btn {
+  height: 34px;
+  min-width: 72px;
+  padding: 0 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pager-btn:hover:not(:disabled) { background: #eef2f6; }
+.pager-btn:disabled { opacity: .4; cursor: default; }
+#page-status {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 7em;
+  text-align: center;
+}
+
+.about { display: grid; grid-template-columns: 280px 1fr; gap: 48px; padding: 56px 0; border-top: 1px solid var(--line); }
+.about-copy { max-width: 720px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+.about-copy h3 {
+  margin: 28px 0 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.about-copy h3:first-child { margin-top: 0; }
+.about-copy p { margin: 0 0 12px; }
+.about-copy ul { margin: 0 0 16px; padding-left: 1.2em; }
+.about-copy li { margin: 0 0 6px; }
+.about-copy code {
+  font-size: 11px;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  word-break: break-all;
+}
+.about-copy strong { color: var(--ink); font-weight: 650; }
+footer { display: flex; justify-content: space-between; padding: 24px max(24px, calc((100vw - 1200px) / 2)); background: var(--ink); color: #aeb7c0; font-size: 10px; letter-spacing: .08em; }
+
+@media (max-width: 900px) {
+  .filters,
+  .filters[data-tab="muni"],
+  .filters[data-tab="turnout"],
+  .filters[data-tab="judicial"],
+  .filters[data-tab="prlist"],
+  .filters[data-tab="pr"] { grid-template-columns: 1fr 1fr; }
+  .search-label, .filters button { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .masthead { height: 56px; }
+  .masthead-right { gap: 10px; }
+  .updated-at { font-size: 11px; }
+  .explorer { padding: 20px 0 56px; }
+  .filters,
+  .filters[data-tab="muni"],
+  .filters[data-tab="turnout"],
+  .filters[data-tab="judicial"],
+  .filters[data-tab="prlist"],
+  .filters[data-tab="pr"] { grid-template-columns: 1fr; padding: 16px; }
+  .search-label, .filters button { grid-column: auto; }
+  .about { grid-template-columns: 1fr; gap: 22px; }
+  footer { display: grid; gap: 8px; }
+  .tab { padding: 0 14px; font-size: 12px; }
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-08-11T02:34:31.000000+00:00",
+  "election_kaiji": [
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "database": "soumu_election.duckdb",
+  "counts": {
+    "elections": 15,
+    "normalization_coverage": 1748,
+    "facts": 233109,
+    "validation_results": 8
+  },
+  "validation": {
+    "fact_id_unique": "pass",
+    "source_reference": "pass",
+    "judicial_review_arithmetic": "pass",
+    "ballot_arithmetic": "pass",
+    "people_arithmetic": "fail",
+    "candidate_votes_to_valid_ballots": "fail",
+    "pr_vote_source_agreement": "pass",
+    "pr_seat_allocation": "pass"
+  }
+}
