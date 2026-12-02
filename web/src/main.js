@@ -1,6 +1,11 @@
 // @ts-check
 /*
  * 国政選データ横断検索β — DuckDB-Wasm 検索
+ * v2.11.0
+ * - 2022年10増10減で廃止された10選挙区（宮城6区、福島5区、新潟6区、滋賀4区、和歌山3区、岡山5区、広島7区、山口4区、愛媛4区、長崎4区）のUX改善
+ *   - 選挙区プルダウンに廃止表示「（〜2021年・廃止）」を追加
+ *   - 廃止選挙区で2024年以降を検索時に案内バナーを表示
+ *   - 編入先（後継選挙区）へワンクリックで切り替え可能なリンクを追加
  * v2.10.9
  * - 政治学会・小選挙区の絶対得票率を有権者数から再計算（42–45回の割合スケール混在を回避）
  * - 市区町村名の開票区表記を「市（N区）」に正規化（市-N / 市N区 / 市（N区）の混在解消）
@@ -84,8 +89,43 @@ import {
   escapeSql, formatValue, formatPercent,
   normalizeMunicipalityLabel, municipalityNormSql, formatSekihai,
   displayNumber
-} from './utils.js?v=20260811a';
+} from './utils.js?v=20261202a';
 
+/**
+ * 2022年の公職選挙法改正（10増10減）で廃止された10選挙区のマッピング
+ * lastKaiji: 最後に実施された選挙回（第49回=2021年）
+ * successors: 編入先の選挙区番号（複数区に分割編入されたケースあり）
+ */
+const ABOLISHED_DISTRICTS = {
+  '宮城県': { 6: { lastKaiji: 49, successors: [5] } },
+  '福島県': { 5: { lastKaiji: 49, successors: [4] } },
+  '新潟県': { 6: { lastKaiji: 49, successors: [5] } },
+  '滋賀県': { 4: { lastKaiji: 49, successors: [2, 3] } },
+  '和歌山県': { 3: { lastKaiji: 49, successors: [2] } },
+  '岡山県': { 5: { lastKaiji: 49, successors: [3, 4] } },
+  '広島県': { 7: { lastKaiji: 49, successors: [6] } },
+  '山口県': { 4: { lastKaiji: 49, successors: [3] } },
+  '愛媛県': { 4: { lastKaiji: 49, successors: [3] } },
+  '長崎県': { 4: { lastKaiji: 49, successors: [3] } }
+};
+
+function isAbolishedDistrict(prefecture, districtNumber) {
+  const prefData = ABOLISHED_DISTRICTS[prefecture];
+  if (!prefData) return null;
+  const districtData = prefData[Number(districtNumber)];
+  return districtData || null;
+}
+
+function getAbolishedDistrictInfo(prefecture, districtNumber) {
+  const info = isAbolishedDistrict(prefecture, districtNumber);
+  if (!info) return null;
+  return {
+    ...info,
+    prefecture,
+    districtNumber: Number(districtNumber),
+    successorLabels: info.successors.map(d => `第${d}区`)
+  };
+}
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -146,7 +186,10 @@ const els = {
   pager: $('#pager'), pagePrev: $('#page-prev'), pageNext: $('#page-next'),
   pageStatus: $('#page-status'), tableShell: $('.table-shell'),
   chamberShugiin: $('#chamber-panel-shugiin'),
-  chamberSangiin: $('#chamber-panel-sangiin')
+  chamberSangiin: $('#chamber-panel-sangiin'),
+  abolishedNotice: $('#abolished-district-notice'),
+  abolishedNoticeMessage: $('#abolished-notice-message'),
+  abolishedNoticeLinks: $('#abolished-notice-links')
 };
 
 // Utilities imported from utils.js
@@ -848,6 +891,76 @@ const metricLabel = (metric) => METRIC_LABELS[metric] ?? (metric ? String(metric
 const normalizeBlock = (block) => String(block ?? '').replace(/選挙区$/, '') || '—';
 const emptyRow = (cols, message) => `<tr><td colspan="${cols}" class="empty">${message}</td></tr>`;
 
+function hideAbolishedNotice() {
+  if (els.abolishedNotice) els.abolishedNotice.hidden = true;
+}
+
+function showAbolishedNotice(prefecture, districtNumber, selectedKaiji) {
+  const info = getAbolishedDistrictInfo(prefecture, districtNumber);
+  if (!info || !els.abolishedNotice) {
+    hideAbolishedNotice();
+    return false;
+  }
+
+  const kaiji = selectedKaiji ? Number(selectedKaiji) : null;
+  const isSearchingAfterAbolition = kaiji && kaiji > info.lastKaiji;
+  const isSearchingAllElections = !kaiji;
+
+  if (!isSearchingAfterAbolition && !isSearchingAllElections) {
+    hideAbolishedNotice();
+    return false;
+  }
+
+  const districtLabel = `${prefecture} 第${districtNumber}区`;
+  const successorText = info.successors.length === 1
+    ? `第${info.successors[0]}区`
+    : info.successors.map(d => `第${d}区`).join('・');
+
+  let message;
+  if (isSearchingAfterAbolition) {
+    message = `${districtLabel}は2022年の区割り改正（10増10減）により廃止されました。第${info.lastKaiji}回（2021年）が最後の選挙です。2024年以降は${successorText}へ編入されています。`;
+  } else {
+    message = `${districtLabel}は2022年の区割り改正（10増10減）により廃止されました。第${info.lastKaiji}回（2021年）以前のデータのみ存在します。2024年以降は${successorText}へ編入されています。`;
+  }
+
+  if (els.abolishedNoticeMessage) {
+    els.abolishedNoticeMessage.textContent = message;
+  }
+
+  if (els.abolishedNoticeLinks) {
+    els.abolishedNoticeLinks.innerHTML = info.successors.map(d => `
+      <button type="button" class="abolished-notice-link" data-successor-district="${d}">
+        ${prefecture} 第${d}区 を検索
+      </button>
+    `).join('');
+
+    els.abolishedNoticeLinks.querySelectorAll('.abolished-notice-link').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const successorDistrict = btn.dataset.successorDistrict;
+        switchToSuccessorDistrict(prefecture, successorDistrict);
+      });
+    });
+  }
+
+  els.abolishedNotice.hidden = false;
+  return true;
+}
+
+function switchToSuccessorDistrict(prefecture, districtNumber) {
+  if (els.prefecture) els.prefecture.value = prefecture;
+  refreshDistrictOptions();
+  if (els.district) els.district.value = String(districtNumber);
+
+  const selectedKaiji = els.election?.value ? Number(els.election.value) : null;
+  const info = isAbolishedDistrict(prefecture, districtNumber);
+  if (selectedKaiji && info && selectedKaiji <= info.lastKaiji) {
+    els.election.value = '';
+  }
+
+  hideAbolishedNotice();
+  if (state.ready) runSearch();
+}
+
 function prHeaders() {
   const level = els.geoLevel.value;
   if (level === 'national') return ['選挙', '政党', '得票', '相対得票率', '絶対得票率'];
@@ -1001,7 +1114,15 @@ function refreshDistrictOptions() {
   let districts = [];
   if (pref && source[pref]) districts = source[pref];
   else districts = [...new Set(Object.values(source).flat())].sort((a, b) => a - b);
-  fillSelect(els.district, districts.map((d) => ({ value: String(d), label: `第${d}区` })));
+
+  const selectedPref = pref || null;
+  fillSelect(els.district, districts.map((d) => {
+    const abolished = selectedPref && state.chamber === 'shugiin' ? isAbolishedDistrict(selectedPref, d) : null;
+    const label = abolished
+      ? `第${d}区（〜2021年・廃止）`
+      : `第${d}区`;
+    return { value: String(d), label };
+  }));
 }
 
 async function refreshMunicipalityOptions() {
@@ -1328,6 +1449,7 @@ function clearResultsIdle(message = '条件を選んで「検索する」を押�
   if (els.resultLabel) els.resultLabel.textContent = '検索条件を選択してください';
   if (els.download) els.download.disabled = true;
   els.results.innerHTML = emptyRow(currentHeaders().length, message);
+  hideAbolishedNotice();
 }
 
 function applyTab(tabId, { search = false } = {}) {
@@ -3080,6 +3202,8 @@ async function runSearch(event, { resetPage = true } = {}) {
 
     renderRows();
     els.tableShell?.scrollTo?.({ top: 0 });
+
+    checkAndShowAbolishedNotice();
   } catch (error) {
     console.error(error);
     state.rows = [];
@@ -3087,10 +3211,35 @@ async function runSearch(event, { resetPage = true } = {}) {
     updatePager();
     if (els.download) els.download.disabled = true;
     els.results.innerHTML = emptyRow(headers.length, '検索に失敗しました。条件を変えて再試行してください。');
+    hideAbolishedNotice();
   } finally {
     els.search.disabled = false;
     els.search.textContent = '検索する';
   }
+}
+
+function checkAndShowAbolishedNotice() {
+  if (state.chamber !== 'shugiin' || (state.tab !== 'smd' && state.tab !== 'muni')) {
+    hideAbolishedNotice();
+    return;
+  }
+
+  const prefecture = els.prefecture?.value;
+  const districtNumber = els.district?.value;
+  const selectedKaiji = els.election?.value;
+
+  if (!prefecture || !districtNumber) {
+    hideAbolishedNotice();
+    return;
+  }
+
+  const info = isAbolishedDistrict(prefecture, districtNumber);
+  if (!info) {
+    hideAbolishedNotice();
+    return;
+  }
+
+  showAbolishedNotice(prefecture, districtNumber, selectedKaiji);
 }
 
 
