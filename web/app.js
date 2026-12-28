@@ -1,6 +1,11 @@
 // @ts-check
 /*
- * 国政選データ横断検索β — DuckDB-Wasm 検索
+ * 国政選データ横断検索 — DuckDB-Wasm 検索
+ * v2.12.0
+ * - 対外公開向け：PoliData ブランド、出典・ライセンス表記、使い方導線、検証状況表示
+ * - データソース表記を JED-M（補完）に整理（内部キー seiji-gakkai は維持）
+ * - 参院の旧「建設中」パネルを収録範囲ノートへ統合
+ * - 空状態・読み込み状態の文言とモバイルヘッダを整理
  * v2.11.0
  * - 2022年10増10減で廃止された10選挙区（宮城6区、福島5区、新潟6区、滋賀4区、和歌山3区、岡山5区、広島7区、山口4区、愛媛4区、長崎4区）のUX改善
  *   - 選挙区プルダウンに廃止表示「（〜2021年・廃止）」を追加
@@ -89,7 +94,7 @@ import {
   escapeSql, formatValue, formatPercent,
   normalizeMunicipalityLabel, municipalityNormSql, formatSekihai,
   displayNumber
-} from './utils.js?v=20261202a';
+} from './utils.js?v=20261228a';
 
 /**
  * 2022年の公職選挙法改正（10増10減）で廃止された10選挙区のマッピング
@@ -187,6 +192,9 @@ const els = {
   pageStatus: $('#page-status'), tableShell: $('.table-shell'),
   chamberShugiin: $('#chamber-panel-shugiin'),
   chamberSangiin: $('#chamber-panel-sangiin'),
+  chamberNote: $('#chamber-note'),
+  chamberNoteText: $('#chamber-note-text'),
+  validationPanel: $('#validation-panel'),
   abolishedNotice: $('#abolished-district-notice'),
   abolishedNoticeMessage: $('#abolished-notice-message'),
   abolishedNoticeLinks: $('#abolished-notice-links')
@@ -463,10 +471,62 @@ function prListOutcomeLabel(outcome) {
 function sourceLabel(source) {
   if (source == null || source === '') return '—';
   const s = String(source);
-  if (s.startsWith('kansai-')) return `関西大DB (${s})`;
-  if (s.startsWith('seiji-gakkai-')) return `政治学会 (${s})`;
+  if (s.startsWith('kansai-')) return `関西大・参院選DB (${s})`;
+  if (s.startsWith('seiji-gakkai-')) return `JED-M (${s})`;
   if (s.startsWith('mic-') || s.startsWith('soumu-')) return `総務省 (${s})`;
   return s;
+}
+
+const SANGIIN_COVERAGE_NOTE = '参院選（第21〜27回）：県区・比例（政党／名簿個人名）・投票に加え、第21〜26回は市区町村別得票も検索できます。第21回全市区町村・第22回の一部県は総務省画像PDFのため、関西大・参院選DBで補完しています。';
+
+function updateChamberNote() {
+  if (!els.chamberNote || !els.chamberNoteText) return;
+  if (state.chamber === 'sangiin') {
+    els.chamberNoteText.textContent = SANGIIN_COVERAGE_NOTE;
+    els.chamberNote.hidden = false;
+  } else {
+    els.chamberNoteText.textContent = '';
+    els.chamberNote.hidden = true;
+  }
+}
+
+async function loadValidationStatus() {
+  if (!els.validationPanel) return;
+  try {
+    const response = await fetch(new URL('./data/manifest.json', window.location.href).href, { cache: 'no-cache' });
+    if (!response.ok) throw new Error(`manifest ${response.status}`);
+    const manifest = await response.json();
+    const validation = manifest.validation && typeof manifest.validation === 'object'
+      ? manifest.validation
+      : null;
+    if (!validation) {
+      els.validationPanel.innerHTML = '<p class="validation-loading">manifest に検証結果がありません。</p>';
+      return;
+    }
+    const entries = Object.entries(validation);
+    const failCount = entries.filter(([, status]) => String(status).toLowerCase() === 'fail').length;
+    const passCount = entries.filter(([, status]) => String(status).toLowerCase() === 'pass').length;
+    const generated = manifest.generated_at
+      ? (formatUpdatedAt(manifest.generated_at) || manifest.generated_at)
+      : '—';
+    const facts = manifest.counts?.facts != null
+      ? displayNumber.format(Number(manifest.counts.facts))
+      : '—';
+    const list = entries.map(([name, status]) => {
+      const ok = String(status).toLowerCase() === 'pass';
+      const badgeClass = ok ? 'is-pass' : 'is-fail';
+      const label = ok ? 'pass' : 'fail';
+      return `<li><span class="validation-name">${html(name)}</span><span class="validation-badge ${badgeClass}">${label}</span></li>`;
+    }).join('');
+    els.validationPanel.innerHTML = `
+      <p class="validation-meta">生成日時（manifest）：${html(generated)}　·　facts：${html(String(facts))}件</p>
+      <ul class="validation-list">${list}</ul>
+      <p class="validation-summary"><strong>pass ${passCount}</strong> / <strong>fail ${failCount}</strong>（全 ${entries.length} 件）。fail がある場合、該当指標は原資料との突合を推奨します。</p>
+    `;
+  } catch (error) {
+    console.warn('validation status', error);
+    els.validationPanel.innerHTML = '<p class="validation-loading">検証状況を読み込めませんでした。</p>';
+  }
 }
 
 /** 当落フィルタ選択肢（衆院比例名簿は比当／小当／落） */
@@ -1334,8 +1394,10 @@ function applyChamber(chamberId) {
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-selected', active ? 'true' : 'false');
   });
+  // 検索UIは単一パネル。参院の収録メモは chamber-note に出す。
   if (els.chamberShugiin) els.chamberShugiin.hidden = false;
-  if (els.chamberSangiin) els.chamberSangiin.hidden = state.chamber !== 'sangiin';
+  if (els.chamberSangiin) els.chamberSangiin.hidden = true;
+  updateChamberNote();
 
   const cov = state.electionsByChamber?.[state.chamber];
   if (cov) {
@@ -1446,7 +1508,7 @@ function clearResultsIdle(message = '条件を選んで「検索する」を押�
   state.matchTotal = 0;
   state.page = 1;
   updatePager();
-  if (els.resultLabel) els.resultLabel.textContent = '検索条件を選択してください';
+  if (els.resultLabel) els.resultLabel.textContent = '条件を選んで「検索する」を押してください';
   if (els.download) els.download.disabled = true;
   els.results.innerHTML = emptyRow(currentHeaders().length, message);
   hideAbolishedNotice();
@@ -1483,23 +1545,23 @@ function applyTab(tabId, { search = false } = {}) {
   if (tabId === 'pr' && state.chamber === 'sangiin') {
     els.tabNote.textContent = '参院の比例です。全国／都道府県は政党得票、名簿候補は個人名得票です。名簿一覧は「比例名簿」タブです。';
   } else if (tabId === 'prlist' && state.chamber === 'sangiin') {
-    els.tabNote.textContent = '参院の比例名簿登載者（全国の個人得票・当落）です。都道府県別の個人得票は比例代表タブの「名簿候補」で都道府県を指定してください。出典は source_code です。';
+    els.tabNote.textContent = '参院の比例名簿登載者（全国の個人得票・当落）です。都道府県別の個人得票は比例代表タブの「名簿候補」で都道府県を指定してください。行ごとに出典が表示されます。';
   } else if (tabId === 'prlist' && state.chamber === 'shugiin') {
     els.tabNote.textContent = '衆院の比例名簿は公開版では提供していません。';
   } else if (tabId === 'turnout' && state.chamber === 'sangiin') {
     els.tabNote.textContent = '参院の都道府県単位の有権者数・投票者数・投票率です。選挙区／比例を切り替えられます。';
   } else if (tabId === 'smd' && state.chamber === 'sangiin') {
-    els.tabNote.textContent = '参院の県区（都道府県・合区）候補者得票です。出典列で MIC／関西大 を区別します。';
+    els.tabNote.textContent = '参院の県区（都道府県・合区）候補者得票です。出典列で総務省／関西大・参院選DBを区別します。';
   } else if (tabId === 'muni' && state.chamber === 'sangiin') {
     els.tabNote.textContent = '参院第25・26回などの市区町村別得票です。選挙区候補者・比例政党・比例名簿候補者を横断検索できます。';
   } else if (usesSeijiSource() && tabId === 'smd') {
-    els.tabNote.textContent = '政治学会SH-Dの小選挙区得票（1996-衆〜2017-衆・二次ソース）です。候補者名はかな表記です。総務省正本とは別系統で、当落・惜敗率はありません。';
+    els.tabNote.textContent = 'JED-M（補完）の小選挙区得票（1996-衆〜2017-衆）です。候補者名はかな表記です。総務省正本とは別系統で、当落・惜敗率はありません。';
   } else if (usesSeijiSource() && tabId === 'muni') {
-    els.tabNote.textContent = '政治学会SH-Dの市区町村別得票（1996-衆〜2017-衆・二次ソース）です。候補者名はかな表記です。総務省正本とは混ぜていません。';
+    els.tabNote.textContent = 'JED-M（補完）の市区町村別得票（1996-衆〜2017-衆）です。候補者名はかな表記です。総務省正本とは混ぜていません。';
   } else if (usesSeijiSource() && tabId === 'turnout') {
-    els.tabNote.textContent = '政治学会の投票・有権者（小選挙区=都道府県合算、比例=ブロック／全国）です。在外区分はありません。';
+    els.tabNote.textContent = 'JED-M（補完）の投票・有権者（小選挙区=都道府県合算、比例=ブロック／全国）です。在外区分はありません。';
   } else if (usesSeijiSource() && tabId === 'pr') {
-    els.tabNote.textContent = '政治学会SH-Bの比例政党得票（1996-衆〜2017-衆）です。集計単位はブロック／全国のみ（都道府県粒なし）。';
+    els.tabNote.textContent = 'JED-M（補完）の比例政党得票（1996-衆〜2017-衆）です。集計単位はブロック／全国のみ（都道府県粒なし）。';
   } else {
     els.tabNote.textContent = tab.note;
   }
@@ -3157,7 +3219,7 @@ async function runSearch(event, { resetPage = true } = {}) {
   if (resetPage) state.page = 1;
   normalizeSeijiPrGeoLevel();
   if (state.tab === 'muni' && usesSeijiSource() && !state.hasSeijiSmdMuni) {
-    els.results.innerHTML = emptyRow(currentHeaders().length, '政治学会の市区町村データが読み込まれていません。');
+    els.results.innerHTML = emptyRow(currentHeaders().length, 'JED-M（補完）の市区町村データが読み込まれていません。');
     return;
   }
   if (state.tab === 'muni' && !usesSeijiSource() && !state.hasMunicipality) {
@@ -3196,7 +3258,8 @@ async function runSearch(event, { resetPage = true } = {}) {
     const tab = TABS[state.tab];
     const metric = tab.fixedMetric || els.metric.value;
     const geo = state.tab === 'pr' ? ` / ${GEO_LEVEL_LABELS[els.geoLevel.value]}` : '';
-    const title = tab.title;
+    let title = tab.title;
+    if (state.tab === 'smd' && state.chamber === 'sangiin') title = '県区';
     els.resultLabel.textContent = `${title}${geo} / ${metricLabel(metric)}`;
     if (els.download) els.download.disabled = state.matchTotal <= 0;
 
@@ -3594,6 +3657,7 @@ async function init() {
   applyChamber('shugiin');
   applyTab('smd', { search: false });
   loadUpdatedAt();
+  loadValidationStatus();
   try {
     await clearLegacyCoiServiceWorker();
     const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
@@ -3837,13 +3901,13 @@ if (els.dataSource) {
         els.keyword.placeholder = '例：ヨコミチタカヒロ';
       }
       if (state.tab === 'smd') {
-        els.tabNote.textContent = '政治学会SH-Dの小選挙区得票（1996-衆〜2017-衆・二次ソース）です。候補者名はかな表記です。総務省正本とは別系統で、当落・惜敗率はありません。';
+        els.tabNote.textContent = 'JED-M（補完）の小選挙区得票（1996-衆〜2017-衆）です。候補者名はかな表記です。総務省正本とは別系統で、当落・惜敗率はありません。';
       } else if (state.tab === 'muni') {
-        els.tabNote.textContent = '政治学会SH-Dの市区町村別得票（1996-衆〜2017-衆・二次ソース）です。候補者名はかな表記です。総務省正本とは混ぜていません。';
+        els.tabNote.textContent = 'JED-M（補完）の市区町村別得票（1996-衆〜2017-衆）です。候補者名はかな表記です。総務省正本とは混ぜていません。';
       } else if (state.tab === 'turnout') {
-        els.tabNote.textContent = '政治学会の投票・有権者（小選挙区=都道府県合算、比例=ブロック／全国）です。在外区分はありません。';
+        els.tabNote.textContent = 'JED-M（補完）の投票・有権者（小選挙区=都道府県合算、比例=ブロック／全国）です。在外区分はありません。';
       } else if (state.tab === 'pr') {
-        els.tabNote.textContent = '政治学会SH-Bの比例政党得票（1996-衆〜2017-衆）です。集計単位はブロック／全国のみ（都道府県粒なし）。';
+        els.tabNote.textContent = 'JED-M（補完）の比例政党得票（1996-衆〜2017-衆）です。集計単位はブロック／全国のみ（都道府県粒なし）。';
         refreshPartyOptions();
       }
     } else if (state.tab === 'smd' || state.tab === 'muni' || state.tab === 'turnout' || state.tab === 'pr') {
